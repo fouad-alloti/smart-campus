@@ -1,0 +1,125 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 660" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="13">
+  <defs>
+    <marker id="f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#334155"/>
+    </marker>
+    <marker id="fr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#b91c1c"/>
+    </marker>
+    <style>
+      .svc { fill: #ffffff; stroke: #334155; stroke-width: 1.4; }
+      .titre { font-weight: 700; font-size: 14px; fill: #0f172a; }
+      .detail { fill: #475569; font-size: 12px; }
+      .lien { stroke: #334155; stroke-width: 1.6; fill: none; marker-end: url(#f); }
+      .alerte { stroke: #b91c1c; stroke-width: 1.6; fill: none; stroke-dasharray: 5 4; marker-end: url(#fr); }
+      .etiq { fill: #1e293b; font-size: 12px; }
+      .reseau { font-size: 12px; font-weight: 700; }
+    </style>
+  </defs>
+
+  <text x="24" y="34" font-size="20" font-weight="700" fill="#0f172a">Smart Campus — éclairage extérieur : architecture de la plateforme</text>
+  <text x="24" y="56" class="detail">Hôte Docker (docker compose, versions figées) · seuls les ports en vert sont publiés, sur 127.0.0.1 par défaut</text>
+
+  <!-- Réseaux -->
+  <path d="M24 80 H584 V480 H280 V380 H24 Z" fill="#eff6ff" fill-opacity="0.75" stroke="#3b82f6" stroke-dasharray="6 4" stroke-linejoin="round"/>
+    <text x="38" y="100" class="reseau" fill="#1d4ed8">reseau_iot (objets ↔ broker ↔ traitement)</text>
+
+  <rect x="280" y="420" width="816" height="200" rx="12" fill="#f0fdf4" fill-opacity="0.75" stroke="#16a34a" stroke-dasharray="6 4"/>
+  <text x="560" y="440" class="reseau" fill="#15803d">reseau_donnees (internal : sans accès extérieur)</text>
+
+  <rect x="860" y="80" width="236" height="530" rx="12" fill="#fefce8" fill-opacity="0.6" stroke="#ca8a04" stroke-dasharray="6 4"/>
+  <text x="874" y="100" class="reseau" fill="#a16207">reseau_front</text>
+
+  <!-- Rejeu -->
+  <rect x="44" y="130" width="170" height="110" rx="8" class="svc"/>
+  <text x="58" y="154" class="titre">Rejeu (capteurs)</text>
+  <text x="58" y="174" class="detail">python:3.12.8-slim</text>
+  <text x="58" y="192" class="detail">generer_donnees.py</text>
+  <text x="58" y="210" class="detail">rejeu.py · paho-mqtt 2.1</text>
+  <text x="58" y="228" class="detail">compte MQTT « rejeu »</text>
+
+  <!-- Mosquitto -->
+  <rect x="290" y="130" width="190" height="130" rx="8" class="svc"/>
+  <text x="304" y="154" class="titre">Mosquitto</text>
+  <text x="304" y="174" class="detail">eclipse-mosquitto:2.0.20</text>
+  <text x="304" y="192" class="detail">anonyme refusé · ACL</text>
+  <text x="304" y="210" class="detail">mots de passe : tmpfs</text>
+  <text x="304" y="228" class="detail">sessions persistantes</text>
+  <rect x="304" y="238" width="96" height="18" rx="4" fill="#dcfce7" stroke="#16a34a"/>
+  <text x="311" y="251" font-size="11" fill="#166534">1883 (MQTT)</text>
+
+  <!-- Node-RED -->
+  <rect x="290" y="440" width="220" height="150" rx="8" class="svc"/>
+  <text x="304" y="464" class="titre">Node-RED (traitement)</text>
+  <text x="304" y="484" class="detail">image projet ← node-red:4.0.9</text>
+  <text x="304" y="502" class="detail">1. décodage + validation</text>
+  <text x="304" y="520" class="detail">2. détection (horloge des mesures)</text>
+  <text x="304" y="538" class="detail">3. écriture par lots</text>
+  <text x="304" y="556" class="detail">lib/detection.js (testée)</text>
+  <rect x="304" y="566" width="150" height="18" rx="4" fill="#dcfce7" stroke="#16a34a"/>
+  <text x="311" y="579" font-size="11" fill="#166534">1880 (/sante, éditeur)</text>
+
+  <!-- InfluxDB -->
+  <rect x="580" y="450" width="200" height="130" rx="8" class="svc"/>
+  <text x="594" y="474" class="titre">InfluxDB</text>
+  <text x="594" y="494" class="detail">influxdb:2.7.11</text>
+  <text x="594" y="512" class="detail">bucket « eclairage » (30 j)</text>
+  <text x="594" y="530" class="detail">eclairage · alertes · rejets</text>
+  <text x="594" y="548" class="detail">horodatage = mesure</text>
+  <text x="594" y="566" class="detail">aucun port publié</text>
+
+  <!-- Grafana -->
+  <rect x="880" y="450" width="196" height="130" rx="8" class="svc"/>
+  <text x="894" y="474" class="titre">Grafana</text>
+  <text x="894" y="494" class="detail">grafana/grafana:11.4.0</text>
+  <text x="894" y="512" class="detail">source + tableau de bord</text>
+  <text x="894" y="530" class="detail">provisionnés (versionnés)</text>
+  <text x="894" y="548" class="detail">anonyme désactivé</text>
+  <rect x="894" y="556" width="70" height="18" rx="4" fill="#dcfce7" stroke="#16a34a"/>
+  <text x="901" y="569" font-size="11" fill="#166534">3000</text>
+
+  <!-- Utilisateurs -->
+  <rect x="890" y="140" width="186" height="60" rx="30" fill="#ffffff" stroke="#a16207"/>
+  <text x="914" y="166" class="titre">Exploitant</text>
+  <text x="914" y="184" class="detail">navigateur → Grafana</text>
+  <rect x="610" y="140" width="200" height="60" rx="30" fill="#ffffff" stroke="#b91c1c"/>
+  <text x="630" y="166" class="titre">Superviseur MQTT</text>
+  <text x="630" y="184" class="detail">lecture seule campus/#</text>
+
+  <!-- Flux -->
+  <path d="M214 185 L288 185" class="lien"/>
+  <text x="218" y="174" class="etiq" font-size="11">MQTT QoS1</text>
+  <text x="44" y="262" class="etiq" font-size="11">campus/&lt;zone&gt;/eclairage/&lt;luminaire&gt;</text>
+
+  <path d="M360 262 L360 438" class="lien"/>
+  <text x="352" y="330" class="etiq" text-anchor="end">abonnement</text>
+  <text x="352" y="346" class="etiq" text-anchor="end">« nodered »</text>
+
+  <path d="M430 438 L430 262" class="alerte"/>
+  <text x="438" y="300" class="etiq" fill="#b91c1c">alertes</text>
+  <text x="438" y="316" class="etiq" fill="#b91c1c">campus/alertes/#</text>
+  <path d="M482 172 L608 170" class="alerte"/>
+
+  <path d="M512 515 L578 515" class="lien"/>
+  <text x="514" y="506" class="etiq">HTTP</text>
+  <text x="514" y="534" class="etiq">line prot.</text>
+
+  <path d="M782 515 L878 515" class="lien" marker-start="url(#f)"/>
+  <text x="796" y="506" class="etiq">Flux (lecture)</text>
+
+  <path d="M978 448 L978 202" class="lien" marker-start="url(#f)"/>
+  <text x="986" y="330" class="etiq">HTTP 3000</text>
+
+  <!-- CI/CD -->
+  <rect x="24" y="400" width="240" height="220" rx="12" fill="#f8fafc" stroke="#64748b"/>
+  <text x="38" y="422" class="titre">CI/CD (GitHub Actions)</text>
+  <text x="38" y="446" class="detail">1. qualité : tests unitaires,</text>
+  <text x="38" y="462" class="detail">    versions figées, lint</text>
+  <text x="38" y="482" class="detail">2. secrets : gitleaks (historique)</text>
+  <text x="38" y="502" class="detail">3. recette : compose up sur</text>
+  <text x="38" y="518" class="detail">    machine propre + rejeu +</text>
+  <text x="38" y="534" class="detail">    contrôle détection / Grafana</text>
+  <text x="38" y="554" class="detail">4. publication des images</text>
+  <text x="38" y="570" class="detail">    ghcr.io (sha, main, vX.Y.Z)</text>
+  <text x="38" y="596" class="detail">Secrets : .env local, non versionné</text>
+</svg>

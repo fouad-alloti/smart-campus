@@ -1,0 +1,20 @@
+# Source de données provisionnée (versionnée). Le jeton est injecté par variable
+# d'environnement au démarrage de Grafana : il n'apparaît jamais dans le dépôt.
+apiVersion: 1
+
+datasources:
+  - name: InfluxDB
+    uid: influxdb-eclairage
+    type: influxdb
+    access: proxy
+    url: http://influxdb:8086
+    isDefault: true
+    editable: false
+    jsonData:
+      version: Flux
+      organization: $INFLUX_ORG
+      defaultBucket: $INFLUX_BUCKET
+      httpMode: POST
+      timeInterval: 5m
+    secureJsonData:
+      token: $INFLUX_TOKEN

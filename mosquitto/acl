@@ -1,0 +1,16 @@
+# Contrôle d'accès par utilisateur (principe du moindre privilège).
+# Les noms d'utilisateur ne sont pas secrets ; les mots de passe viennent de .env.
+
+# Capteurs simulés (rejeu) : publication des mesures d'éclairage uniquement.
+user rejeu
+topic write campus/+/eclairage/+
+
+# Plateforme de traitement : lecture des mesures, publication des alertes.
+user nodered
+topic read campus/+/eclairage/+
+topic write campus/alertes/#
+topic read $SYS/broker/uptime
+
+# Supervision humaine (démonstration) : lecture seule.
+user superviseur
+topic read campus/#

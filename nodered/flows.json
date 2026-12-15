@@ -1,0 +1,343 @@
+[
+    {
+        "id": "onglet-eclairage",
+        "type": "tab",
+        "label": "Smart Campus — éclairage",
+        "disabled": false,
+        "info": "Acquisition MQTT → validation → détection → InfluxDB ; alertes publiées sur campus/alertes/#"
+    },
+    {
+        "id": "broker-mosquitto",
+        "type": "mqtt-broker",
+        "name": "Mosquitto",
+        "broker": "${MQTT_HOST}",
+        "port": "${MQTT_PORT}",
+        "clientid": "nodered-plateforme",
+        "autoConnect": true,
+        "usetls": false,
+        "protocolVersion": "4",
+        "keepalive": "30",
+        "cleansession": false,
+        "autoUnsubscribe": false,
+        "birthTopic": "",
+        "birthQos": "0",
+        "birthPayload": "",
+        "birthMsg": {},
+        "closeTopic": "",
+        "closeQos": "0",
+        "closePayload": "",
+        "closeMsg": {},
+        "willTopic": "",
+        "willQos": "0",
+        "willPayload": "",
+        "willMsg": {},
+        "userProps": "",
+        "sessionExpiry": ""
+    },
+    {
+        "id": "commentaire",
+        "type": "comment",
+        "z": "onglet-eclairage",
+        "name": "Configuration versionnée — ne pas modifier dans l'éditeur (voir nodered/construire_flows.py)",
+        "info": "",
+        "x": 380,
+        "y": 40,
+        "wires": []
+    },
+    {
+        "id": "mqtt-mesures",
+        "type": "mqtt in",
+        "z": "onglet-eclairage",
+        "x": 150,
+        "y": 120,
+        "name": "Mesures luminaires",
+        "topic": "campus/+/eclairage/+",
+        "qos": "1",
+        "datatype": "utf8",
+        "broker": "broker-mosquitto",
+        "nl": false,
+        "rap": true,
+        "rh": 0,
+        "inputs": 0,
+        "wires": [
+            [
+                "traitement"
+            ]
+        ]
+    },
+    {
+        "id": "traitement",
+        "type": "function",
+        "z": "onglet-eclairage",
+        "x": 420,
+        "y": 120,
+        "name": "Décodage · validation · détection",
+        "func": "// Décodage, validation, détection — logique dans /config/lib/detection.js\nconst det = global.get('detection');\nconst cfg = global.get('config');\nconst etat = flow.get('etat', 'fichier') || det.creerEtat();\nconst recu = Date.now();\n\nconst v = det.valider(msg.topic, msg.payload);\nif (!v.ok) {\n    etat.compteurs.rejets += 1;\n    flow.set('etat', etat, 'fichier');\n    node.warn(`message rejeté (${v.raison}) sur ${msg.topic}`);\n    // pas d'horodatage de mesure fiable : on date le rejet à la réception\n    return [[{ payload: det.ligneRejet(v.raison, msg.topic, msg.payload, recu) }], null];\n}\n\nconst r = det.traiter(etat, v.mesure, cfg);\nif (r.reinitialise) node.warn('nouveau rejeu détecté (recul du temps) : état de détection réinitialisé');\nif (!r.stocker) etat.compteurs.rejets += 1;\nflow.set('etat', etat, 'fichier');\n\nconst lignes = [r.stocker\n    ? det.ligneMesure(v.mesure)\n    : det.ligneRejet('valeur_impossible', msg.topic, msg.payload, v.mesure.t)];\nconst alertes = [];\nfor (const e of r.evenements) {\n    lignes.push(det.ligneAlerte(e));\n    alertes.push({ topic: `campus/alertes/${e.type}/${e.luminaire}`, payload: e });\n    node.warn(`ALERTE ${e.phase.toUpperCase()} [${e.type}] ${e.luminaire} (${e.zone}) @ ${e.horodatage} : ${e.message}`);\n}\nnode.status({ fill: alertes.length ? 'red' : 'green', shape: 'dot',\n    text: `${etat.compteurs.mesures} mesures · ${etat.compteurs.alertes} alertes · ${etat.compteurs.rejets} rejets` });\nreturn [lignes.map((l) => ({ payload: l })), alertes];",
+        "outputs": 2,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "wires": [
+            [
+                "lot-influx"
+            ],
+            [
+                "mqtt-alertes",
+                "journal-alertes"
+            ]
+        ]
+    },
+    {
+        "id": "lot-influx",
+        "type": "join",
+        "z": "onglet-eclairage",
+        "x": 690,
+        "y": 100,
+        "name": "Lot (200 lignes ou 1 s)",
+        "mode": "custom",
+        "build": "string",
+        "property": "payload",
+        "propertyType": "msg",
+        "key": "topic",
+        "joiner": "\\n",
+        "joinerType": "str",
+        "useparts": false,
+        "accumulate": false,
+        "timeout": "1",
+        "count": "200",
+        "reduceRight": false,
+        "reduceExp": "",
+        "reduceInit": "",
+        "reduceInitType": "",
+        "reduceFixup": "",
+        "wires": [
+            [
+                "requete-influx"
+            ]
+        ]
+    },
+    {
+        "id": "requete-influx",
+        "type": "function",
+        "z": "onglet-eclairage",
+        "x": 900,
+        "y": 100,
+        "name": "Requête InfluxDB",
+        "func": "// Écriture par lot via l'API HTTP v2 d'InfluxDB (line protocol, précision ms).\nconst org = encodeURIComponent(env.get('INFLUX_ORG'));\nconst bucket = encodeURIComponent(env.get('INFLUX_BUCKET'));\nmsg.lignes = msg.payload.split('\\n').length;\nmsg.method = 'POST';\nmsg.url = `${env.get('INFLUX_URL')}/api/v2/write?org=${org}&bucket=${bucket}&precision=ms`;\nmsg.headers = {\n    Authorization: `Token ${env.get('INFLUX_TOKEN')}`,\n    'Content-Type': 'text/plain; charset=utf-8',\n};\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "wires": [
+            [
+                "http-influx"
+            ]
+        ]
+    },
+    {
+        "id": "http-influx",
+        "type": "http request",
+        "z": "onglet-eclairage",
+        "x": 1100,
+        "y": 100,
+        "name": "POST /api/v2/write",
+        "method": "use",
+        "ret": "txt",
+        "paytoqs": "ignore",
+        "url": "",
+        "tls": "",
+        "persist": true,
+        "proxy": "",
+        "insecureHTTPParser": false,
+        "authType": "",
+        "senderr": false,
+        "headers": [],
+        "wires": [
+            [
+                "controle-ecriture"
+            ]
+        ]
+    },
+    {
+        "id": "controle-ecriture",
+        "type": "function",
+        "z": "onglet-eclairage",
+        "x": 1300,
+        "y": 100,
+        "name": "Contrôle écriture",
+        "func": "// InfluxDB répond 204 quand le lot est accepté.\nconst total = (context.get('lignes') || 0) + (msg.statusCode === 204 ? msg.lignes : 0);\ncontext.set('lignes', total);\nif (msg.statusCode !== 204) {\n    node.status({ fill: 'red', shape: 'ring', text: `erreur ${msg.statusCode}` });\n    node.error(`écriture InfluxDB refusée (${msg.statusCode}) : ${msg.payload}`, msg);\n    return null;\n}\nnode.status({ fill: 'green', shape: 'dot', text: `${total} lignes écrites` });\nreturn null;",
+        "outputs": 0,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "wires": []
+    },
+    {
+        "id": "mqtt-alertes",
+        "type": "mqtt out",
+        "z": "onglet-eclairage",
+        "x": 700,
+        "y": 160,
+        "name": "campus/alertes/<type>/<luminaire>",
+        "topic": "",
+        "qos": "1",
+        "retain": "false",
+        "respTopic": "",
+        "contentType": "",
+        "userProps": "",
+        "correl": "",
+        "expiry": "",
+        "broker": "broker-mosquitto"
+    },
+    {
+        "id": "journal-alertes",
+        "type": "debug",
+        "z": "onglet-eclairage",
+        "x": 690,
+        "y": 200,
+        "name": "Journal des alertes",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "",
+        "statusType": "auto",
+        "wires": []
+    },
+    {
+        "id": "http-sante",
+        "type": "http in",
+        "z": "onglet-eclairage",
+        "x": 140,
+        "y": 280,
+        "name": "GET /sante",
+        "url": "/sante",
+        "method": "get",
+        "upload": false,
+        "swaggerDoc": "",
+        "wires": [
+            [
+                "sante"
+            ]
+        ]
+    },
+    {
+        "id": "sante",
+        "type": "function",
+        "z": "onglet-eclairage",
+        "x": 340,
+        "y": 280,
+        "name": "État de la plateforme",
+        "func": "const etat = flow.get('etat', 'fichier');\nmsg.payload = {\n    statut: 'ok',\n    filigrane: etat && etat.filigrane ? new Date(etat.filigrane).toISOString() : null,\n    compteurs: etat ? etat.compteurs : { mesures: 0, rejets: 0, alertes: 0 },\n    situations_actives: etat ? Object.entries(etat.luminaires).flatMap(([id, l]) =>\n        Object.entries(l.situations).filter(([, s]) => s.actif).map(([type]) => `${type}:${id}`)) : [],\n};\nmsg.headers = { 'Content-Type': 'application/json' };\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "wires": [
+            [
+                "reponse-sante"
+            ]
+        ]
+    },
+    {
+        "id": "reponse-sante",
+        "type": "http response",
+        "z": "onglet-eclairage",
+        "x": 530,
+        "y": 280,
+        "name": "",
+        "statusCode": "200",
+        "headers": {},
+        "wires": []
+    },
+    {
+        "id": "http-reinit",
+        "type": "http in",
+        "z": "onglet-eclairage",
+        "x": 150,
+        "y": 340,
+        "name": "POST /reinitialiser",
+        "url": "/reinitialiser",
+        "method": "post",
+        "upload": false,
+        "swaggerDoc": "",
+        "wires": [
+            [
+                "reinit"
+            ]
+        ]
+    },
+    {
+        "id": "reinit",
+        "type": "function",
+        "z": "onglet-eclairage",
+        "x": 360,
+        "y": 340,
+        "name": "Réinitialiser la détection",
+        "func": "const det = global.get('detection');\nflow.set('etat', det.creerEtat(), 'fichier');\nnode.warn('état de détection réinitialisé (demande manuelle)');\nmsg.payload = { statut: 'réinitialisé' };\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "wires": [
+            [
+                "reponse-reinit"
+            ]
+        ]
+    },
+    {
+        "id": "reponse-reinit",
+        "type": "http response",
+        "z": "onglet-eclairage",
+        "x": 560,
+        "y": 340,
+        "name": "",
+        "statusCode": "200",
+        "headers": {},
+        "wires": []
+    },
+    {
+        "id": "capture-erreurs",
+        "type": "catch",
+        "z": "onglet-eclairage",
+        "x": 130,
+        "y": 420,
+        "name": "Toutes les erreurs",
+        "scope": null,
+        "uncaught": false,
+        "wires": [
+            [
+                "journal-erreurs"
+            ]
+        ]
+    },
+    {
+        "id": "journal-erreurs",
+        "type": "debug",
+        "z": "onglet-eclairage",
+        "x": 360,
+        "y": 420,
+        "name": "Erreurs (console)",
+        "active": true,
+        "tosidebar": true,
+        "console": true,
+        "tostatus": false,
+        "complete": "error",
+        "targetType": "msg",
+        "statusVal": "",
+        "statusType": "auto",
+        "wires": []
+    }
+]

@@ -1,0 +1,5 @@
+# Contexte de construction de l'image rejeu : uniquement le nécessaire
+*
+!rejeu/generer_donnees.py
+!rejeu/rejeu.py
+!analyse/explorer_donnees.py

@@ -1,0 +1,166 @@
+# Smart Campus — cas B : éclairage extérieur intelligent
+# Démarrage : voir README (make demarrer, ou ./scripts/demarrer.sh)
+# Toutes les versions d'images sont figées. Aucun secret ici : tout vient de .env (non versionné).
+
+name: smartcampus
+
+x-journaux: &journaux
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "3" }
+
+services:
+
+  # ---------- Acquisition : broker MQTT ----------
+  mosquitto:
+    image: eclipse-mosquitto:2.0.20
+    <<: *journaux
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "/mosquitto/config/entrypoint.sh"]
+    environment:
+      MQTT_REJEU_PASSWORD: ${MQTT_REJEU_PASSWORD:?à définir dans .env}
+      MQTT_NODERED_PASSWORD: ${MQTT_NODERED_PASSWORD:?à définir dans .env}
+      MQTT_SUPERVISEUR_PASSWORD: ${MQTT_SUPERVISEUR_PASSWORD:?à définir dans .env}
+    volumes:
+      - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./mosquitto/acl:/mosquitto/config/acl:ro
+      - ./mosquitto/entrypoint.sh:/mosquitto/config/entrypoint.sh:ro
+      - mosquitto-data:/mosquitto/data
+    tmpfs:
+      - /mosquitto/auth:mode=0700        # fichier de mots de passe : en mémoire uniquement
+    ports:
+      - "${MQTT_BIND:-127.0.0.1}:1883:1883"
+    networks: [reseau_iot]
+    healthcheck:
+      test: ["CMD-SHELL", "mosquitto_sub -h 127.0.0.1 -u nodered -P \"$$MQTT_NODERED_PASSWORD\" -t '$$SYS/broker/uptime' -C 1 -W 15 > /dev/null"]
+      interval: 10s
+      timeout: 20s
+      retries: 6
+      start_period: 5s
+
+  # ---------- Traitement + surveillance : Node-RED ----------
+  nodered:
+    build:
+      context: ./nodered
+    image: ${IMAGE_PREFIX:-smartcampus}/nodered:${IMAGE_TAG:-local}
+    <<: *journaux
+    restart: unless-stopped
+    environment:
+      TZ: UTC
+      NODERED_EDITOR: ${NODERED_EDITOR:-false}
+      MQTT_HOST: mosquitto
+      MQTT_PORT: "1883"
+      MQTT_NODERED_USER: nodered
+      MQTT_NODERED_PASSWORD: ${MQTT_NODERED_PASSWORD:?à définir dans .env}
+      INFLUX_URL: http://influxdb:8086
+      INFLUX_ORG: ${INFLUX_ORG:-smartcampus}
+      INFLUX_BUCKET: eclairage
+      INFLUX_TOKEN: ${INFLUX_TOKEN:?à définir dans .env}
+      # Seuils de détection (justifiés dans le README, section « Détection d'anomalies »)
+      LUMINAIRES: "lum-z1-01:Z1,lum-z1-02:Z1,lum-z2-01:Z2,lum-z2-02:Z2"
+      PLAGE_DEBUT_H: "18"
+      PLAGE_FIN_H: "6"
+      SEUIL_ABSENCE_MIN: "20"
+      SEUIL_PANNE_W: "10"
+      CONFIRMATION_PANNE: "2"
+      CONFIRMATION_HORS_PLAGE: "2"
+      SEUIL_PUISSANCE_MAX_W: "150"
+      SEUIL_LUX_MAX: "150000"
+    volumes:
+      - nodered-data:/data
+    ports:
+      - "127.0.0.1:1880:1880"            # santé (/sante) et éditeur si NODERED_EDITOR=true : local uniquement
+    networks: [reseau_iot, reseau_donnees]
+    depends_on:
+      mosquitto: { condition: service_healthy }
+      influxdb: { condition: service_healthy }
+
+  # ---------- Stockage : base de séries temporelles ----------
+  influxdb:
+    image: influxdb:2.7.11
+    <<: *journaux
+    restart: unless-stopped
+    environment:
+      DOCKER_INFLUXDB_INIT_MODE: setup
+      DOCKER_INFLUXDB_INIT_USERNAME: ${INFLUX_ADMIN_USER:-admin}
+      DOCKER_INFLUXDB_INIT_PASSWORD: ${INFLUX_ADMIN_PASSWORD:?à définir dans .env}
+      DOCKER_INFLUXDB_INIT_ORG: ${INFLUX_ORG:-smartcampus}
+      DOCKER_INFLUXDB_INIT_BUCKET: eclairage
+      DOCKER_INFLUXDB_INIT_RETENTION: 30d
+      DOCKER_INFLUXDB_INIT_ADMIN_TOKEN: ${INFLUX_TOKEN:?à définir dans .env}
+      INFLUXD_REPORTING_DISABLED: "true"
+    volumes:
+      - influxdb-data:/var/lib/influxdb2
+      - influxdb-config:/etc/influxdb2
+    networks: [reseau_donnees]          # aucun port publié : base joignable uniquement par Node-RED et Grafana
+    healthcheck:
+      test: ["CMD", "influx", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+  # ---------- Visualisation ----------
+  grafana:
+    image: grafana/grafana:11.4.0
+    <<: *journaux
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?à définir dans .env}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/dashboards/eclairage.json
+      INFLUX_ORG: ${INFLUX_ORG:-smartcampus}
+      INFLUX_BUCKET: eclairage
+      INFLUX_TOKEN: ${INFLUX_TOKEN:?à définir dans .env}
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/etc/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    ports:
+      - "${GRAFANA_BIND:-127.0.0.1}:3000:3000"
+    networks: [reseau_donnees, reseau_front]
+    depends_on:
+      influxdb: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O- http://127.0.0.1:3000/api/health | grep -q ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+
+  # ---------- Outils (lancés à la demande : docker compose run --rm rejeu ...) ----------
+  rejeu:
+    build:
+      context: .
+      dockerfile: rejeu/Dockerfile
+    image: ${IMAGE_PREFIX:-smartcampus}/rejeu:${IMAGE_TAG:-local}
+    profiles: ["outils"]
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"   # fichiers générés appartenant à l'utilisateur de l'hôte
+    environment:
+      MQTT_UTILISATEUR: rejeu
+      MQTT_MOT_DE_PASSE: ${MQTT_REJEU_PASSWORD:?à définir dans .env}
+    volumes:
+      - ./donnees:/donnees
+    networks: [reseau_iot]
+    depends_on:
+      mosquitto: { condition: service_healthy }
+    command: ["python", "rejeu.py", "--fichier", "/donnees/donnees.csv", "--hote", "mosquitto", "--vitesse", "${VITESSE:-600}"]
+
+networks:
+  reseau_iot:          # objets connectés <-> broker <-> traitement
+  reseau_donnees:      # traitement <-> base <-> visualisation ; sans accès extérieur
+    internal: true
+  reseau_front:        # publication de Grafana vers l'hôte
+
+volumes:
+  mosquitto-data:
+  nodered-data:
+  influxdb-data:
+  influxdb-config:
+  grafana-data:

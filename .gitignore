@@ -1,0 +1,24 @@
+# Secrets : jamais dans le dépôt
+.env
+*.env
+!.env.example
+*.key
+*.pem
+passwd
+
+# Données générées (relatives à l'instant de génération)
+donnees/*
+!donnees/.gitkeep
+
+# Divers
+__pycache__/
+node_modules/
+.DS_Store
+*.log
+
+# Archives
+*.zip
+# Journaux de lancement
+*.log
+# Notes personnelles (hors dépôt)
+_prive/

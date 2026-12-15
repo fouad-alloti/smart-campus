@@ -1,0 +1,860 @@
+{
+  "uid": "smart-campus-eclairage",
+  "title": "Smart Campus — Éclairage extérieur",
+  "description": "Supervision des luminaires : état, consommation, luminosité et alertes.",
+  "tags": [
+    "smart-campus",
+    "iot",
+    "eclairage"
+  ],
+  "timezone": "utc",
+  "editable": false,
+  "graphTooltip": 1,
+  "refresh": "5s",
+  "time": {
+    "from": "now-25h",
+    "to": "now"
+  },
+  "timepicker": {
+    "refresh_intervals": [
+      "5s",
+      "10s",
+      "30s",
+      "1m",
+      "5m"
+    ]
+  },
+  "schemaVersion": 39,
+  "version": 1,
+  "fiscalYearStartMonth": 0,
+  "liveNow": false,
+  "links": [],
+  "templating": {
+    "list": []
+  },
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": {
+          "type": "grafana",
+          "uid": "-- Grafana --"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      },
+      {
+        "datasource": {
+          "type": "influxdb",
+          "uid": "influxdb-eclairage"
+        },
+        "enable": true,
+        "hide": false,
+        "iconColor": "red",
+        "name": "Début d'alerte",
+        "target": {
+          "refId": "Anno",
+          "query": "from(bucket: \"eclairage\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"alertes\" and r.phase == \"debut\" and r._field == \"message\")\n  |> group()\n  |> map(fn: (r) => ({_time: r._time, text: r.type + \" · \" + r.luminaire + \" — \" + r._value}))"
+        },
+        "mappings": {
+          "time": {
+            "source": "field",
+            "value": "_time"
+          },
+          "text": {
+            "source": "field",
+            "value": "text"
+          }
+        }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Situations anormales",
+      "description": "Nombre de situations détectées (une alerte par situation, pas par mesure).",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb-eclairage"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb-eclairage"
+          },
+          "query": "from(bucket: \"eclairage\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"alertes\" and r._field == \"nombre\" and r.phase == \"debut\")\n  |> group()\n  |> count()"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "0",
+          "displayName": "Total",
+          "decimals": 0,
+          "color": {
+            "mode": "thresholds",
+            "fixedColor": "blue"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
+      }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Alertes par type",
+      "description": "Répartition des situations détectées par type.",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb-eclairage"
+      },
+      "gridPos": {
+        "x": 4,
+        "y": 0,
+        "w": 10,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb-eclairage"
+          },
+          "query": "from(bucket: \"eclairage\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"alertes\" and r._field == \"nombre\" and r.phase == \"debut\")\n  |> group()\n  |> map(fn: (r) => ({r with type: if r.type == \"absence\" then \"Luminaire muet\" else if r.type == \"panne\" then \"Panne présumée\" else if r.type == \"hors_plage\" then \"Allumé hors plage\" else if r.type == \"valeur_impossible\" then \"Valeur impossible\" else r.type}))\n  |> group(columns: [\"type\"])\n  |> count()"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "0",
+          "displayName": "${__field.labels.type}",
+          "decimals": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "dark-red"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "dark-red",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
+      }
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Messages rejetés",
+      "description": "Messages invalides (format, sujet incohérent) ou valeurs impossibles écartés des graphiques.",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb-eclairage"
+      },
+      "gridPos": {
+        "x": 14,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb-eclairage"
+          },
+          "query": "from(bucket: \"eclairage\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"rejets\" and r._field == \"sujet\")\n  |> group()\n  |> count()"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "0",
+          "displayName": "Rejets",
+          "decimals": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "orange"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "orange",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
+      }
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Énergie consommée par zone",
+      "description": "Intégrale de la puissance sur la période affichée (kWh).",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb-eclairage"
+      },
+      "gridPos": {
+        "x": 18,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb-eclairage"
+          },
+          "query": "from(bucket: \"eclairage\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"eclairage\" and r._field == \"puissance_w\")\n  |> integral(unit: 1h)\n  |> group(columns: [\"zone\"])\n  |> sum()\n  |> map(fn: (r) => ({r with _value: r._value / 1000.0}))"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "kwatth",
+          "noValue": "0",
+          "displayName": "${__field.labels.zone}",
+          "decimals": 2,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "purple"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "purple",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "wideLayout": true,
+        "showPercentChange": false
+      }
+    },
+    {
+      "id": 5,
+      "type": "state-timeline",
+      "title": "État des luminaires (plage prévue : 18 h – 6 h UTC)",
+      "description": "État déclaré par chaque luminaire. Les trous correspondent à une absence de mesures (luminaire muet).",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb-eclairage"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 24,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb-eclairage"
+          },
+          "query": "from(bucket: \"eclairage\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"eclairage\" and r._field == \"etat\")\n  |> keep(columns: [\"_time\", \"_value\", \"luminaire\"])"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "displayName": "${__field.labels.luminaire}",
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "Éteint",
+                  "color": "#5a6170",
+                  "index": 0
+                },
+                "1": {
+                  "text": "Allumé",
+                  "color": "#f2cc0c",
+                  "index": 1
+                }
+              }
+            }
+          ],
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#5a6170",
+                "value": null
+              },
+              {
+                "color": "#f2cc0c",
+                "value": 1
+              }
+            ]
+          },
+          "custom": {
+            "fillOpacity": 80,
+            "lineWidth": 0,
+            "insertNulls": 600000,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "mergeValues": true,
+        "showValue": "never",
+        "alignValue": "left",
+        "rowHeight": 0.85,
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "single",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Puissance par luminaire",
+      "description": "Puissance instantanée (W). Une panne présumée apparaît comme un luminaire allumé à ~0 W.",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb-eclairage"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 11,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb-eclairage"
+          },
+          "query": "from(bucket: \"eclairage\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"eclairage\" and r._field == \"puissance_w\")\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: false)\n  |> keep(columns: [\"_time\", \"_value\", \"luminaire\"])"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "watt",
+          "displayName": "${__field.labels.luminaire}",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": false,
+            "insertNulls": 600000,
+            "lineInterpolation": "linear",
+            "axisPlacement": "auto"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Consommation par zone",
+      "description": "Somme des puissances des luminaires de chaque zone (pas de 5 min).",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb-eclairage"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 11,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb-eclairage"
+          },
+          "query": "from(bucket: \"eclairage\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"eclairage\" and r._field == \"puissance_w\")\n  |> group(columns: [\"zone\"])\n  |> sort(columns: [\"_time\"])\n  |> aggregateWindow(every: 5m, fn: sum, createEmpty: false)\n  |> keep(columns: [\"_time\", \"_value\", \"zone\"])"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "watt",
+          "displayName": "Zone ${__field.labels.zone}",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 20,
+            "showPoints": "never",
+            "spanNulls": false,
+            "insertNulls": 600000,
+            "lineInterpolation": "linear",
+            "axisPlacement": "auto"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Luminosité mesurée",
+      "description": "Luminosité au niveau de chaque luminaire (lux).",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb-eclairage"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 19,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb-eclairage"
+          },
+          "query": "from(bucket: \"eclairage\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"eclairage\" and r._field == \"luminosite_lux\")\n  |> aggregateWindow(every: v.windowPeriod, fn: mean, createEmpty: false)\n  |> keep(columns: [\"_time\", \"_value\", \"luminaire\"])"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "lux",
+          "displayName": "${__field.labels.luminaire}",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 8,
+            "showPoints": "never",
+            "spanNulls": false,
+            "insertNulls": 600000,
+            "lineInterpolation": "linear",
+            "axisPlacement": "auto"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 9,
+      "type": "table",
+      "title": "Dernière valeur par luminaire",
+      "description": "Dernière mesure reçue pour chaque luminaire (une date ancienne signale un luminaire muet).",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb-eclairage"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 19,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb-eclairage"
+          },
+          "query": "from(bucket: \"eclairage\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"eclairage\")\n  |> last()\n  |> pivot(rowKey: [\"_time\"], columnKey: [\"_field\"], valueColumn: \"_value\")\n  |> group()\n  |> keep(columns: [\"luminaire\", \"zone\", \"_time\", \"etat\", \"puissance_w\", \"luminosite_lux\"])\n  |> sort(columns: [\"luminaire\"])"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "etat"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "0": {
+                        "text": "Éteint",
+                        "color": "#5a6170",
+                        "index": 0
+                      },
+                      "1": {
+                        "text": "Allumé",
+                        "color": "#f2cc0c",
+                        "index": 1
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "puissance_w"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "watt"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "luminosite_lux"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "lux"
+              }
+            ]
+          }
+        ]
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "indexByName": {
+              "luminaire": 0,
+              "zone": 1,
+              "_time": 2,
+              "etat": 3,
+              "puissance_w": 4,
+              "luminosite_lux": 5
+            },
+            "renameByName": {
+              "luminaire": "Luminaire",
+              "zone": "Zone",
+              "_time": "Dernière mesure (UTC)",
+              "etat": "État",
+              "puissance_w": "Puissance",
+              "luminosite_lux": "Luminosité"
+            }
+          }
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      }
+    },
+    {
+      "id": 10,
+      "type": "table",
+      "title": "Journal des alertes",
+      "description": "Début et fin de chaque situation, datés avec l'horloge des mesures (pas celle de la machine).",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "influxdb-eclairage"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 27,
+        "w": 24,
+        "h": 10
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "influxdb-eclairage"
+          },
+          "query": "import \"influxdata/influxdb/schema\"\n\nfrom(bucket: \"eclairage\")\n  |> range(start: v.timeRangeStart, stop: v.timeRangeStop)\n  |> filter(fn: (r) => r._measurement == \"alertes\")\n  |> schema.fieldsAsCols()\n  |> group()\n  |> map(fn: (r) => ({r with type: if r.type == \"absence\" then \"Luminaire muet\" else if r.type == \"panne\" then \"Panne présumée\" else if r.type == \"hors_plage\" then \"Allumé hors plage\" else if r.type == \"valeur_impossible\" then \"Valeur impossible\" else r.type}))\n  |> keep(columns: [\"_time\", \"phase\", \"type\", \"luminaire\", \"zone\", \"message\", \"duree_min\", \"detecte_a\"])\n  |> sort(columns: [\"_time\"], desc: true)"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "phase"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "debut": {
+                        "text": "DÉBUT",
+                        "color": "red",
+                        "index": 0
+                      },
+                      "fin": {
+                        "text": "fin",
+                        "color": "green",
+                        "index": 1
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "custom.width",
+                "value": 80
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "message"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 520
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "duree_min"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "m"
+              }
+            ]
+          }
+        ]
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "indexByName": {
+              "_time": 0,
+              "phase": 1,
+              "type": 2,
+              "luminaire": 3,
+              "zone": 4,
+              "message": 5,
+              "duree_min": 6,
+              "detecte_a": 7
+            },
+            "renameByName": {
+              "_time": "Horodatage (UTC)",
+              "phase": "Phase",
+              "type": "Situation",
+              "luminaire": "Luminaire",
+              "zone": "Zone",
+              "message": "Détail",
+              "duree_min": "Durée",
+              "detecte_a": "Détectée à (horloge des mesures)"
+            }
+          }
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        },
+        "sortBy": [
+          {
+            "displayName": "Horodatage (UTC)",
+            "desc": true
+          }
+        ]
+      }
+    }
+  ]
+}
