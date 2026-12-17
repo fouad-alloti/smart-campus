@@ -23,7 +23,7 @@ const CONFIG_DEFAUT = Object.freeze({
   plageDebutH: 18,         // allumage prévu (UTC)
   plageFinH: 6,            // extinction prévue (UTC)
   absenceMin: 20,          // 4 mesures manquées (pas nominal 5 min)
-  panneSeuilW: 10,         // allumé mais < 10 W => panne présumée
+  panneSeuilW: 0.1,         // allumé mais < 10 W => panne présumée
   panneConfirmation: 2,    // mesures consécutives avant d'alerter
   horsPlageConfirmation: 2,
   puissanceMaxW: 150,      // au-delà : valeur physiquement impossible
